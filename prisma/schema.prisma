@@ -1,0 +1,118 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+enum Visibility {
+  PUBLIC
+  RECEIVER_ONLY
+  OBFUSCATED
+}
+
+enum LinkStatus {
+  ACTIVE
+  REDEEMED
+  EXPIRED
+}
+
+enum IntentStatus {
+  DRAFT
+  GENERATED
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id              String   @id @default(cuid())
+  walletAddress   String   @unique
+  createdAt       DateTime @default(now())
+  links           PayLink[]
+  payments        Payment[]
+  intents         PaymentIntent[]
+
+  @@index([walletAddress])
+}
+
+
+model PaymentIntent {
+  id              String        @id @default(cuid())
+
+  userId          String
+  user            User        @relation(fields: [userId], references: [id])
+  input           String
+  parsedAmount    Float?
+  visibility      Visibility?
+  useStealth      Boolean?      @default(true)
+  oneTime         Boolean?      @default(true)
+  note            String?
+  confidence      Float?
+  reasoning       String?
+
+  status          IntentStatus  @default(DRAFT)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model PayLink {
+  id                String     @id @default(cuid())
+  slug              String     @unique
+
+  creatorId         String
+  creator           User       @relation(fields: [creatorId], references: [id])
+  recipientAddress  String
+  
+  ephemeralAddress  String?
+  ephemeralSecret   String?    // encrypted private key
+  expectedAmount    BigInt?    // in wei
+
+  visibility        Visibility
+  useStealth        Boolean    @default(true)
+  oneTime           Boolean    @default(true)
+  encryptedAmount   String?       // encrypted version of the amount (optional now)
+  nullifierHash     String?      @unique
+  recipientPubKey   String?       // for stealth derivation
+  noteEncrypted     String?
+  amountRange       String?      // e.g. "50-100"
+  contextLabel      String?      // "design work", AI-generated
+  status            LinkStatus   @default(ACTIVE)
+  expiresAt         DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  payments          Payment[]
+
+  @@index([creatorId])
+  @@index([status])
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+userId          String
+  user            User        @relation(fields: [userId], references: [id])
+  linkId            String
+  link              PayLink  @relation(fields: [linkId], references: [id])
+  senderAddress     String
+  txHash            String   @unique
+  stealthAddress    String
+  ephemeralPubKey   String
+  amount            Float? 
+
+  createdAt         DateTime @default(now())
+
+  @@index([linkId])
+  @@index([senderAddress])
+  @@index([stealthAddress])
+}
